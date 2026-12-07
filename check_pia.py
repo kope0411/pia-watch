@@ -90,6 +90,13 @@ if __name__ == "__main__":
     # LOOP=5 なら 60秒おきに5回チェック（GitHubの5分間隔を1分間隔にするため）
     import time
     loops = int(os.environ.get("LOOP", "1"))
+    # Actions の手動実行(workflow_dispatch)時は、通知経路の確認用にテスト通知を1回送る
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        try:
+            notify("テスト通知です（手動実行による通知経路の確認）\n" + URL)
+            print("test notification sent")
+        except Exception as e:
+            print("test notification error:", e)
     for i in range(loops):
         main()
         if i < loops - 1:
