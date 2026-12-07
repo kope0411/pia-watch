@@ -1,0 +1,26 @@
+name: pia-watch
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # 5分ごと（GitHubの最短。混雑時は遅れることあり）
+  workflow_dispatch:
+
+concurrency:
+  group: pia-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: last_state.txt
+          key: pia-state-${{ github.run_id }}
+          restore-keys: pia-state-
+      - run: python check_pia.py
+        env:
+          LOOP: "5"   # 1回の起動中に60秒おきに5回チェック → 実質1分間隔
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          LINE_CHANNEL_TOKEN: ${{ secrets.LINE_CHANNEL_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
