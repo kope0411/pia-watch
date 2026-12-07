@@ -14,8 +14,6 @@ import urllib.request
 
 URL = "https://t.pia.jp/pia/ticketInformation.do?eventCd=2690239&rlsCd=002"
 SOLD_OUT = "予定枚数終了"
-# 買えるときに出やすい文言（どれか1つでも出たら「買える」とみなす）
-AVAILABLE_HINTS = ["販売中", "残りわずか", "△", "○", "受付中"]
 STATE_FILE = os.environ.get("STATE_FILE", "last_state.txt")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
@@ -27,16 +25,32 @@ def fetch(url: str) -> str:
         return r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
 
 
+PRICE = re.compile(r"\d{1,3}(?:,\d{3})*円")
+
+
+def seat_section(text: str) -> str:
+    """公演詳細の直後〜「利用可能な決済方法」の手前（席種と価格の一覧）を切り出す。"""
+    end = text.find("利用可能な決済方法")
+    if end < 0:
+        return ""
+    start = text.rfind("詳細を閉じる", 0, end)
+    return text[start if start >= 0 else 0:end]
+
+
 def judge(html: str) -> str:
     text = re.sub(r"<script.*?</script>|<style.*?</style>", "", html, flags=re.S)
     text = re.sub(r"<[^>]+>", " ", text)
-    seats = re.findall(r"(\d{1,3}(?:,\d{3})*円)\s*(?:※[^円]*?)?\s*(予定枚数終了|販売中|残りわずか|受付中|△|○|×)", text)
-    if "全席指定" not in text and SOLD_OUT not in text:
+    text = re.sub(r"(?:&nbsp;|\s)+", " ", text)
+    section = seat_section(text)
+    prices = list(PRICE.finditer(section))
+    if not prices:
         return "unknown"  # ページ構造が変わった／ブロックされた
-    if any(s[1] != SOLD_OUT and s[1] != "×" for s in seats):
-        return "available"
-    if any(h in text for h in AVAILABLE_HINTS) and text.count(SOLD_OUT) < 2:
-        return "available"
+    # 各席種＝価格から次の価格（最後は一覧の終わり）までの区間。
+    # その区間に「予定枚数終了」も「×」も無ければ、文言が何であれ買える可能性ありとみなす。
+    for i, m in enumerate(prices):
+        seg = section[m.end():prices[i + 1].start() if i + 1 < len(prices) else len(section)]
+        if SOLD_OUT not in seg and "×" not in seg:
+            return "available"
     return "soldout"
 
 
